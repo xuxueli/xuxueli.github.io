@@ -30,7 +30,7 @@ brew update
 ### 2、nvm
 nvm是一个‌nodejs的版本管理工具，可以通过它安装和切换不同版本的nodejs，解决版本不兼容的问题。安装前需要卸载之前的nodejs。
 
-安装：
+安装(Mac)：
 ```
 brew install nvm
 # uninstall
@@ -48,6 +48,8 @@ export NVM_DIR="$HOME/.nvm"
   [ -s "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm" ] && \. "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm"  # This loads nvm bash_completion
 
 ```
+
+安装(Linux)：[NVM安装Link](https://help.aliyun.com/zh/ecs/user-guide/manually-deploy-a-node-js-environment)
 
 ### 3、node + npm 安装
 通过nvm命令安装指定版本的nodejs + npm。
