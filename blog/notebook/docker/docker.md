@@ -253,8 +253,9 @@ A=1 B=2 docker compose up               // 启动容器，并传递参数；脚�
 ### 8.1、Docker Hub镜像超时解决
 
 参考：
-[link1](https://gitee.com/wanfeng789/docker-hub)
-[link2](https://www.runoob.com/docker/docker-mirror-acceleration.html)
+- [link1](https://gitee.com/wanfeng789/docker-hub)
+- [link2](https://www.runoob.com/docker/docker-mirror-acceleration.html)
+- [阿里云&镜像加速](https://help.aliyun.com/zh/ecs/user-guide/install-and-use-docker)
 
 #### centos 
 
