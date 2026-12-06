@@ -24,7 +24,7 @@ XXL-AI 是一个「**云本结合**」的 AI Agent 开发平台，提供两种�
 | 形态 | B/S Web 应用，浏览器访问 | C/S 桌面应用，一键安装（mac / win / linux） |
 | 面向 | 团队——多用户、多业务空间（Tenant） | 个人——单用户本地工作台 |
 | 定位 | Agent 编排、一键发布、权限治理 | 本地优先，直接操作本机项目与系统能力 |
-| 扩展 | MCP + SKILL + RAG，多供应商，流式对话 | 本地文件 / 终端 / 浏览器面板，三档权限模式 |
+| 扩展 | MCP + SKILL + RAG，多供应商，流式对话 | 本地文件 / 终端 / 浏览器面板，三档资源权限 |
 | 模块 | `xxl-ai-api` + `xxl-ai-ui` | `xxl-ai-desk` |
 | 依赖 | MySQL + Redis + Milvus | 零依赖（仅本地 SQLite） |
 
@@ -256,28 +256,60 @@ java -jar xxl-ai-api/target/xxl-ai-api-*.jar
 - 访问地址：http://localhost:8080 （按实际部署配置调整）
 - 默认登录账号："admin/123456"
 
-#### 2.1.6 方式三：Docker Compose 部署（生产部署）
+#### 2.1.6 方式三：Docker Compose 一键部署（生产部署）
 
 支持 Docker Compose 一键部署（api 镜像直接打包"已内嵌前端"的 jar，页面与接口同在 8080）：
 
 ```
-# 第一步：代码clone本部 + 前往仓库目录
+# 前提：代码clone本部 + 前往仓库目录
 git clone https://github.com/xuxueli/xxl-ai.git
 cd ./xxl-ai
 
-# 第二步：构建前端并同步产物（npm run build 构建 dist，npm run sync:dist 复制到 xxl-ai-api 静态资源目录）
+# 第一步：构建前端并同步产物（npm run build 构建 dist，npm run sync:dist 复制到 xxl-ai-api 静态资源目录）
 cd xxl-ai-ui && npm install && npm run build && npm run sync:dist && cd ..
 
-# 第三步：构建后端
+# 第二步：构建后端
 mvn clean package
 
-# 第四步：进入 docker 目录（支持自定义 .env 配置，如修改 MYSQL_PATH 配置设置 Mysql 数据持久化目录）
+# 第三步：进入 docker 目录（支持自定义 .env 配置，如修改 MYSQL_PATH 配置设置 Mysql 数据持久化目录）
 cd ./docker/
 cat .env
 
-# 第五步：启动/停止项目
+# 第四步：启动/停止项目
 docker compose up -d
 docker compose down
+```
+
+#### 2.1.7 方式四：Docker 镜像分步骤部署（生产部署）
+
+支持 Docker Compose 分步骤安装方式：先打包 api 镜像/内嵌前端资源，然后再使用 Docker Compose 启动容器：
+
+- **Docker镜像打包**：
+
+```
+# 第一步：构建前端并同步产物（npm run build 构建 dist，npm run sync:dist 复制到 xxl-ai-api 静态资源目录）
+cd ./xxl-ai
+cd xxl-ai-ui && npm install && npm run build && npm run sync:dist && cd ..
+
+# 第二步：构建后端
+mvn clean package
+
+# 第三步：Image打包（AMD架构）
+docker build \
+	-t xuxueli/xxl-ai-api:{指定版本} ./xxl-ai-api \
+	--platform linux/amd64  
+```
+
+- **Docker Compose 启动容器**：
+
+```
+# 第一步：进入 docker 目录（支持自定义 .env 配置，如修改 MYSQL_PATH 配置设置 Mysql 数据持久化目录）
+cd ./docker/
+cat .env
+
+# 第二步：启动/停止项目 （注意：yml中版本需要和上述打包版本一致）
+docker compose -f docker-compose-release.yml up -d
+docker compose -f docker-compose-release.yml down
 ```
 
 ### 2.2 本地版
@@ -494,7 +526,7 @@ npm run build:win
 - 会话必须归属某项目并绑定 Agent；新建对话需同时选择项目与 Agent，创建后归属不可修改；
 - 侧栏按项目分组会话，支持搜索、重命名、删除与排序；首条消息即时生成会话标题；生成中切换会话再切回不丢内容。
 
-#### 3.2.5 对话与权限模式
+#### 3.2.5 对话与资源权限
 
 - 输入框左侧提供 **三档权限选择器**（随会话持久化，默认工作区内修改）：
   - **仅可查看（read-only）**：全局可读；不装配写入 / 命令工具，MCP 只放行显式只读的工具；
@@ -550,7 +582,7 @@ npm run build:win
 **运行原理**
 
 - 触发规则为 Cron 表达式（秒 分 时 日 月 周 年，本地时区）；主进程为每个启用任务维护一个 croner 调度器，触发回调只做准入与派发，会话轮次异步执行，不阻塞计时器。
-- 仅在应用运行期间触发：启动不补跑历史计划，系统唤醒后重新对齐，错过与跳过的触发记入运行日志。
+- 仅在应用运行期间触发：启动与系统唤醒时按调度过期策略处理最近一次错过——`ignore` 写失败日志不补跑，`runOnce` 补跑一次；早于创建 / 配置生效时刻的历史计划不回溯。
 - 同一任务串行执行：上一轮未结束时按会话阻塞策略「忽略本次 / 强制调度」处理；所有任务受最大并发数限制。
 - 任务维度设置超时时间（不限时 / N 分钟），超过后由巡检主动终止本轮；运行态悬挂由巡检兜底结算，避免任务永久卡在运行中。
 
@@ -613,7 +645,7 @@ XXL-AI 提供「**云本结合**」两种交付形态，二者同源同品牌、
 | SKILL 技能 | 在线管理 `SKILL.md` + 文件树，支持本地上传 Zip（一包多技能、同名禁止），自动物化为可执行技能目录 | 扩展中心统一管理 + 目录 / Zip 导入 + skills.sh / GitHub 市场安装，按 Agent 勾选后装配 |
 | RAG 知识库 | 知识库 + 文档管理，分片向量化入 Milvus，对话自动检索注入 | / |
 | 本地系统能力 | 不直接操作本机文件 / 终端 / 浏览器 | **核心差异**：本地文件读写与检索、终端命令（node-pty + xterm）、Git 变更审核、统一工具面板（文件 / Git / 终端 / 浏览器） |
-| 读 / 写安全控制 | 空间归属 + RBAC + 审计日志 | **三档权限模式**：仅可查看全局读、工作区内修改限定项目与系统临时目录、完全权限全局读写；敏感操作统一拦截，越界在输入框位置内联展示审批「允许本次 / 本会话允许 / 拒绝」 |
+| 读 / 写安全控制 | 空间归属 + RBAC + 审计日志 | **三档资源权限**：仅可查看全局读、工作区内修改限定项目与系统临时目录、完全权限全局读写；敏感操作统一拦截，越界在输入框位置内联展示审批「允许本次 / 本会话允许 / 拒绝」 |
 | 会话与上下文 | 会话 / 消息落 MySQL，按空间隔离；公开端以 `uuid` + `visitorId` 隔离 | 会话 / 消息落本地 SQLite，1:1 归属项目并绑定 Agent；生成中会话内存缓存，切换不丢流式增量；项目维度记忆 |
 | 会话可靠性 | SSE + Redis Stream，断线 / 刷新可续传；工具结束快照 + 文本 3s 节流快照，生成中转超时兜底 | 用户提问发送即落库，完成消息按快照落库，流式回复草稿定时落库；异常退出后可恢复到最近一次完整内容 |
 | 定时任务 | / | 定时任务：Cron触发规则、任务列表 / 运行日志 / 调度设置、立即运行、会话复用与阻塞策略、任务超时、最大并发、巡检兜底、保持电脑不休眠、定时会话交互自动结算 |
@@ -631,7 +663,7 @@ XXL-AI 提供「**云本结合**」两种交付形态，二者同源同品牌、
 2. **数据与部署差异**：云版依赖 MySQL + Redis + Milvus 三件套，支持集群扩展与高可用；本地版仅需一个 SQLite 单文件，零服务依赖，安装即用、离线可用。
 3. **运行时差异**：云版基于 spring-ai `ChatClient`，对话生成 worker 经 Redis Stream 解耦，支持无状态转发与断点续传；本地版基于 Pi Agent 运行时，独立 `utilityProcess` 承载模型调用与工具执行，主进程只做 IPC 网关与越界审批，保证流式与 UI 顺滑。
 4. **能力侧重差异**：云版强在「资源编排 + 一键发布 + 权限治理 + 团队协作」；本地版强在「本地系统操作」——直接读写项目文件、执行终端命令、内嵌浏览器 / 文件编辑器，是真正落地到编码场景的本地 Agent。
-5. **安全控制差异**：云版以空间 + RBAC + 审计做边界；本地版以「三档权限模式 + 路径闸门 + 敏感操作拦截」做边界（默认工作区内修改，完全权限下敏感目录仍拦截）。
+5. **安全控制差异**：云版以空间 + RBAC + 审计做边界；本地版以「三档资源权限 + 路径闸门 + 敏感操作拦截」做边界（默认工作区内修改，完全权限下敏感目录仍拦截）。
 
 ### 4.4 使用场景与选型建议
 
@@ -676,7 +708,7 @@ XXL-AI 采用「**云本结合**」：云版（Web / 服务端）与本地版（
 
 ### 5.1、架构设计
 
-#### 5.1.1、架构图
+#### 5.1.1、架构图：前后端分离&分布式架构
 
 云版整体分为「入口 → 前端 → 应用 → 运行时 → 支撑 → 外部」六层（分层全景见 §4.5），开发期前后端分离、部署期前端产物内嵌进 API，单进程单端口对外：
 
@@ -930,7 +962,7 @@ MCP 负责把外部工具接进会话，支持远程（Streamable HTTP）与本�
 
 | 记忆类型 | 落点 | 说明 |
 |---|---|---|
-| 短期 / 工作记忆 | `xxl_ai_session_msg` + `ChatStreamTool` | 按会话装载的历史消息（含思考过程、状态机） |
+| 短期 / 工作记忆 | `xxl_ai_session_message` + `xxl_ai_session_event` + `ChatStreamTool` | 按会话装载的历史消息；思考/工具/提示落事件，消息只存最终输出 |
 | 情景记忆（画像 / 偏好） | `xxl_ai_memory` + `MemoryTool` + `MemoryArchiveTool` | 巩固式长期记忆，Agent × 访客 维度 |
 | 语义记忆（共享知识） | knowledge 模块 + `RagTool` + Milvus | 知识库分片向量化与检索注入 |
 | 程序记忆（技能） | skill 模块 + `SkillSyncTool` 物化 / `RuntimeToolFactory` 沙箱 | 可执行技能物化到终端 / 文件沙箱 |
@@ -1092,17 +1124,17 @@ POST /chat/send
 
 ```
 前端 sendStream → ChatController.send → ChatService.send
-  ├─ 校验 + 落用户消息(status=1) + 助手占位(status=0) → chatStreamTool.submit(任务)
+  ├─ 校验 + 落用户消息(completed) + 助手占位(running) + 会话 running → chatStreamTool.submit(任务)
   └─ chatStreamTool.open(msgId)：XREAD 结果流 → SSE
 worker（消费组）：XREADGROUP 任务 → ChatStreamTool.handleTask（校验 / 装配历史与工具 / 调 LlmChatTool）
-  ├─ 增量经回调 → appendResult(msgId, thinking/message/tool)（本地累积，供失败回填）
-  └─ 回填 updateAssistant(内容, 思考, 步骤 JSON, 用量, 步数, status)；写终态 done/error + ack
+  ├─ 增量经回调 → appendResult(msgId, thinking/message/tool)；模型步骤/工具落 session_event
+  └─ 回填消息终态 + 事件终态 + 会话状态/指标（SessionStateTool）；写 session/done/error + ack
 ```
 
 续传流转：
 
 ```
-前端发现助手消息 status=0（刷新/断线）→ resumeStream(msgId, lastEventId)
+前端发现助手消息 status=running（刷新/断线）→ resumeStream(msgId, lastEventId)
   └─ ChatService.resume → chatStreamTool.open → 从 lastEventId 之后 XREAD 重放，不重新生成
 ```
 
@@ -1113,7 +1145,8 @@ SSE 事件协议（`ChatStreamTool` 的 `EVENT_*` 常量）：
 | `stream` | `msgId` | 连接建立即下发，客户端据此断线续传 |
 | `thinking` | 思考过程增量 | 推理模型 `reasoning_content` |
 | `message` | 回复内容增量 | Markdown 文本增量 |
-| `tool` | 工具调用 JSON | 开始带 `label/args`，结束带 `result/details/durationMs` |
+| `tool` | 工具调用 JSON | 开始带 `label/args`，结束带 `result/details/durationMs`，状态 `running/success/error` |
+| `session` | `{sessionId,status}` | 会话运行态快照（连接建立与终态各下发一次） |
 | `ping` | `ping` | 空闲心跳保活 |
 | `done` | 空 | 生成结束（终态） |
 | `error` | 错误提示 | 生成失败（终态） |
@@ -1124,7 +1157,7 @@ SSE 事件协议（`ChatStreamTool` 的 `EVENT_*` 常量）：
 
 - `POST /chat/send`（body：`uuid / visitorId / sessionId / content`）：落库用户消息 + 助手占位后投递任务并转发；
 - `POST /chat/resume?msgId&lastEventId`：从结果流 `lastEventId` 之后继续转发，不重新生成；
-- `xxl_ai_session_msg.status`（0-生成中、1-完成、2-失败、3-中断、4-截断）：发送即落助手占位；刷新后前端发现 `status=0` 即按 msgId 自动续传，生成结果不丢失。
+- `xxl_ai_session_message.status`（`running/success/error/aborted/truncated`）：发送即落助手占位；刷新后前端发现 `status=running` 即按 msgId 自动续传，生成结果不丢失。会话状态 `xxl_ai_session.status` 实时落库（`idle/running/completed/failed/aborted`）。
 - `POST /chat/session/msgDelete?sessionId`：删除消息；用户提问连带删除其后的助手回复。
 
 集群与可靠性：
@@ -1141,14 +1174,14 @@ SSE 事件协议（`ChatStreamTool` 的 `EVENT_*` 常量）：
 相关配置（`application.properties`）：
 
 ```
-xxl-ai.chat.stream.timeout=180000   # 单连接/单次生成最长时长(ms)
+xxl-ai.chat.stream.timeout=180000   # 单 SSE 连接最长时长(ms)，不限制后端生成
 xxl-ai.chat.stream.ttl=600          # 结果流保留时长(s)
 xxl-ai.chat.worker.count=4          # 单节点生成 worker 并发数
 xxl-ai.chat.sse.max=64              # 单节点 SSE 转发最大并发连接数
 xxl-ai.chat.history.limit=50        # 附加给模型的最近历史消息条数上限
 ```
 
-内部实现：XREAD 阻塞窗口 `5000ms`、单次批量 `50` 条；SSE 线程池核心数 `sse.max / 8`、队列容量 `0`（`SynchronousQueue`，确保并发扩到 `max` 且不排队长连接）；宕机认领阈值 = `chat.stream.timeout + 60s`。
+内部实现：XREAD 阻塞窗口 `5000ms`、单次批量 `50` 条；SSE 线程池核心数 `sse.max / 8`、队列容量 `0`（`SynchronousQueue`，确保并发扩到 `max` 且不排队长连接）；宕机认领阈值 = 生成超时阈值（30min）+ 60s，避免误抢在途长任务。
 
 #### 5.5.2、安全登录验证
 
@@ -1180,7 +1213,7 @@ public Response<PageModel<MessageDTO>> pageList(...) { ... }
 | 知识库 | `xxl_ai_knowledge_base`、`xxl_ai_knowledge_doc` | 知识库、文档（向量化状态） |
 | MCP | `xxl_ai_mcp` | MCP 服务配置 |
 | SKILL | `xxl_ai_skill`、`xxl_ai_skill_file` | 技能、技能文件树 |
-| Agent | `xxl_ai_agent`、`xxl_ai_session`、`xxl_ai_session_msg`、`xxl_ai_memory` | Agent、对话、消息、长期记忆 |
+| Agent | `xxl_ai_agent`、`xxl_ai_session`、`xxl_ai_session_message`、`xxl_ai_session_event`、`xxl_ai_memory` | Agent、会话、消息、事件、长期记忆 |
 
 **空间隔离**：除平台表外，业务表均带 `space_id`；管理端当前空间由请求头 `xxl-space-id` 传入，后端按空间过滤；管理员可见全部空间，普通用户按 `xxl_ai_user_space` 授权。公开对话端以 Agent 的 `uuid` + 访客 `visitorId` 隔离会话。所有关联均为应用层维护（无数据库外键）。
 
@@ -1544,7 +1577,6 @@ SKILL 是「文件即插件」的流程知识包：一个目录 + 一份 `SKILL.
 
 | 域 | 工具 | 权限 |
 |---|---|---|
-| general | `get_current_time` | 三档 |
 | fs | `read_file` / `list_directory` / `glob_files` / `search_files` | 三档（路径闸门） |
 | fs | `write_file` / `edit_file` / `delete_file` / `move_file` | 工作区 / 完全（路径闸门 + 越界审批） |
 | shell | `run_command` | 工作区 / 完全（危险命令拦截 + 越界路径审批） |
@@ -1579,8 +1611,8 @@ Agent 执行过程中的「人」的决策点分为被动审批与主动询问�
 - **主动询问**：`ask_user` 用于多个候选方案拍板，每个问题 2~20 个选项，支持单选 / 多选与「其他」；多问题按 `1/N` 逐题展示。
 - **状态联动**：交互入队进入 `waiting-confirm`，全部结算恢复 `running`。
 - **生命周期**：用户终止、会话删除、运行时释放 / 退出才取消交互；配置变化、后台摘要与记忆不清理运行态，由下一轮重建生效。
-- **无人值守**：定时任务会话人机模式固定 `off`，权限审批自动拒绝，`ask_user` 交回模型自行决策，不进入渲染层交互队列。
-- **入口收敛**：会话输入框不再提供人机模式切换，非定时任务默认 `on`、定时任务由 Harness 收敛为 `off`；生效值只在会话观测面板展示。
+- **无人值守**：定时任务会话人机协同固定 `autonomous`（自主决策），权限审批自动拒绝，`ask_user` 交回模型自行决策，不进入渲染层交互队列。
+- **入口收敛**：会话输入框不再提供人机协同切换，非定时任务默认 `ask-user`（询问用户）、定时任务由 Harness 收敛为 `autonomous`；生效值只在会话观测面板展示。
 - **协议**：请求与结果按 `requestId` 配对；结果为 `submitted / denied / auto / cancelled` 四种终态，主进程只做配对与转发。
 - **展示**：两类交互共用同一卡片布局；权限审批标题固定「权限审批申请」，`ask_user` 固定「用户确认」，渲染层按会话排队展示。
 
@@ -1631,12 +1663,12 @@ Agent 执行过程中的「人」的决策点分为被动审批与主动询问�
 | 执行属性 · 任务超时 | `handle_timeout_minutes` | `0` 不限时，超时由巡检终止本轮 |
 | 触发属性 · 启用 | `trigger_enabled` | 只影响后续调度，不终止在途运行 |
 
-会话属性（项目 / Agent / 供应商 / 模型 / 推理等级 / 权限模式）随任务保存为模板；项目或 Agent 失效时任务带 `handle_invalid_reason`（运行时派生），触发直接结算失败。
+会话属性（项目 / Agent / 供应商 / 模型 / 推理等级 / 资源权限）随任务保存为模板；项目或 Agent 失效时任务带 `handle_invalid_reason`（运行时派生），触发直接结算失败。
 
 ##### 6.4.7.2、触发与准入
 
 - 每个启用任务一个 croner 实例（`taskJob.ts` 的 Map），表达式 / 启停变化只重建对应实例；回调只做「取计划时刻 → 准入 → 派发」，长轮次异步，不阻塞计时器，同一任务恒为串行；
-- 计划时刻 `slotAt` 即幂等键，迟到超过 60 秒视为错过；`suspend` 暂停全部计时器，`resume` 与启动时整体重建，并按持久化水位 `trigger_last_at` 判定回到运行前最近一次错过（首次建立水位时不回溯历史）；
+- 计划时刻 `slotAt` 即幂等键，迟到超过 60 秒视为错过；`suspend` 暂停全部计时器，`resume` 与启动时整体重建，并按持久化水位 `trigger_last_at` 判定回到运行前最近一次错过（水位初始化为创建 / 配置生效时刻，早于水位的历史计划不回溯）；
 - 准入统一裁决：并发上限（`scheduleMaxConcurrency`，超限的定时触发记跳过）、会话阻塞策略、任务启停与引用有效性；通过后创建 / 复用会话并调用 `runTurn`。
 
 ##### 6.4.7.3、过期、超时与巡检
@@ -1650,20 +1682,20 @@ Agent 执行过程中的「人」的决策点分为被动审批与主动询问�
 
 - 应用未运行期间的错过同样按策略处理：以 `trigger_last_at` 为水位，只处理最近一次，不回溯全部历史；规则或启停变化会重置水位；「保持电脑不睡眠」见 6.5.6；
 - 巡检为全局唯一单链（`setTimeout` + 10 秒看护，间隔 30~600 秒），负责对账重建、记录错过、终止超时轮次与结算悬挂运行态，异常必续排、链丢失自愈；
-- 运行标记与开始时刻只在 `runState.ts`（进程内）；`handle_last_status / handle_last_error` 记录上次触发结果，`trigger_last_at` 记录最后调度事件时刻（含跳过 / 错过）；手动运行不写水位。
+- 运行标记与开始时刻只在 `runState.ts`（进程内）；`handle_last_status / handle_last_error` 记录上次触发结果，`trigger_last_at` 记录调度水位（最近一次已处理计划时刻，新建 / 规则 / 启停变化时写当前时刻作为基线）；手动运行不写水位。
 
 ##### 6.4.7.4、会话、无人值守与日志
 
 - 触发即会话：创建 / 复用 `desk_session`（`trigger_type='schedule'`），执行走 `runTurn`；主进程发起的一轮经 `turn-start` 下发，渲染层接入同一流式状态机并按 `streamingIds` 去重；
 - `force` 阻塞策略先登记待执行请求再终止在途轮次，收尾后按原计划时刻重触发，避免补跑丢失；
-- 定时会话人机模式固定 `off`：审批自动拒绝、`ask_user` 交回模型，不进入渲染层交互队列；
+- 定时会话人机协同固定 `autonomous`：审批自动拒绝、`ask_user` 交回模型，不进入渲染层交互队列；
 - 每次触发（含跳过 / 超时）写 `desk_scheduled_log`；触发方式区分手动运行 / 定时触发 / 过期补偿，`(task_id, slot_at)` 唯一保证至多一次；日志不自动裁剪，按任务 + 时间范围清理，删除任务时级联清理。
 
 #### 6.4.8、可观测
 
 开发者模式只控制「会话观测」入口是否展示；会话消息与模型通讯始终记录，仅保存在本机数据库，关闭开发者模式不会删除历史观测数据。
 
-观测面板内层固定「会话信息 / 会话消息 / 模型通讯」三个 Tab：会话信息聚合会话设置、会话统计、Token 用量、上下文已用与会话摘要；轮询只在面板可见且当前 Tab 激活时进行，切走 Tab 立即停止。
+观测面板内层固定「会话信息 / 会话轨迹 / 模型通讯」三个 Tab：会话信息聚合会话设置、会话统计、Token 用量、上下文已用与会话摘要；轮询只在面板可见且当前 Tab 激活时进行，切走 Tab 立即停止。
 
 | 记录 | 含义 | 落位 |
 |---|---|---|
@@ -1695,13 +1727,13 @@ Agent 执行过程中的「人」的决策点分为被动审批与主动询问�
 |---|---|
 | `desk_project` | 本地项目（`id / name / path / memory_enabled / memory / memory_last_time / memory_update_time / add_time / update_time`，路径 1:1 唯一；项目记忆随项目行保存） |
 | `desk_agent` | Agent 配置（`id / name / description / avatar / system_prompt / skill_ids / mcp_ids / tool_* / builtin / add_time / update_time`） |
-| `desk_session` | 会话（`id / title / project_id / agent_id / provider_id / model_id / reasoning_level / permission_mode / trigger_type / schedule_task_id / summary / summary_last_message_id / summary_update_time / context_breakdown / add_time / update_time`；`trigger_type` 区分手动 / 定时，`schedule_task_id` 关联定时任务） |
+| `desk_session` | 会话（`id / title / project_id / agent_id / provider_id / model_id / reasoning_level / resource_permission / collaboration_mode / run_mode / trigger_type / schedule_task_id / summary / summary_last_message_id / summary_update_time / context_breakdown / add_time / update_time`；`trigger_type` 区分手动 / 定时，`schedule_task_id` 关联定时任务） |
 | `desk_message` | 消息（`id / session_id / turn_id / role / source / status / content / data / add_time`，`data` 为 Agent 原始消息 JSON，`status` 为归一化消息状态，`source` 为运行时注入来源；用户提问发送即落库，助手 / 工具消息按本轮快照落库） |
 | `desk_provider` | 供应商（`name / base_url / api_key / headers / models / enabled / sort`） |
 | `desk_setting` | 设置（`key / value`） |
 | `desk_skill` | 技能状态（`id` 目录名 / `name / description / version / source / source_id / enabled`，目录内容为权威） |
 | `desk_mcp` | MCP 服务（`name / type / transport / url / headers / command / args / env / cwd / config / remark / enabled / health`） |
-| `desk_scheduled_task` | 定时任务（`id / name / handle_prompt / handle_project_id / handle_agent_id / handle_provider_id / handle_model_id / handle_reasoning_level / handle_permission_mode / trigger_expression / handle_session_mode / handle_session_block_policy / trigger_expired_policy / handle_timeout_minutes / trigger_enabled / trigger_last_at / handle_last_status / handle_last_error / handle_last_session_id / add_time / update_time`） |
+| `desk_scheduled_task` | 定时任务（`id / name / handle_prompt / handle_project_id / handle_agent_id / handle_provider_id / handle_model_id / handle_reasoning_level / handle_resource_permission / trigger_expression / handle_session_mode / handle_session_block_policy / trigger_expired_policy / handle_timeout_minutes / trigger_enabled / trigger_last_at / handle_last_status / handle_last_error / handle_last_session_id / add_time / update_time`） |
 | `desk_scheduled_log` | 运行日志（`id / task_id / trigger_type / slot_at / status / session_id / error / add_time / update_time`；`(task_id, slot_at)` 局部唯一，记录每次触发与失败跳过原因；不自动裁剪，按任务 + 时间范围手动清理，删除任务时一并清理） |
 | `desk_app_setting` | 应用状态（`app_id / installed / enabled / config / add_time / update_time`，安装与启用分离，`config` 为应用各自 JSON） |
 | `desk_llm_trace` | 模型通讯 trace（`session_id / run_id / step / phase / status / http_status / duration_ms / tokens / request / response / tool_calls / error / add_time`，仅开发者模式写入） |
@@ -1840,28 +1872,6 @@ Linux 分别遵循 `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME`；目�
 - 8、【开发】**前后端分离**：前后端分离模式，并采用流行技术栈；前端 Vue3 + Element Plus + TypeScript，后端 SpringBoot + Spring-AI + XXL-SSO；
 - 9、【部署】**Docker Compose 一键部署**：支持 Docker Compose 一键部署应用（mysql + redis + milvus + api/ui）。
 
-Docker Compose部署脚本：
-
-```
-# 第一步：代码clone本部 + 前往仓库目录
-git clone https://github.com/xuxueli/xxl-ai.git
-cd ./xxl-ai
-
-# 第二步：构建前端并同步产物（npm run build 构建 dist，npm run sync:dist 复制到 xxl-ai-api 静态资源目录）
-cd xxl-ai-ui && npm install && npm run build && npm run sync:dist && cd ..
-
-# 第三步：构建后端
-mvn clean package
-
-# 第四步：进入 docker 目录（支持自定义 .env 配置，如修改 MYSQL_PATH 配置设置 Mysql 数据持久化目录）
-cd ./docker/
-cat .env
-
-# 第五步：启动/停止项目
-docker compose up -d
-docker compose down
-```
-
 ### v1.1.0 Release Notes[2026-10-08]
 
 **【云版（Web 服务端）】** 
@@ -1953,7 +1963,7 @@ docker compose down
   - 会话新建：新建会话时，当前会话框底部限制必选 项目；新增必选 Agent，Agent下拉框中限制Agent列表与新建Agent入口，参考项目选项交互；
   - 系统设置：新增 项目 设置，支持管理维护 项目列表；支持新增项目、重命名、在Finder中显示、删除等；支持项目记忆开关、项目记忆查看；
   - 会话与Agent绑定，会话时使用的 系统指令、SKILL、MCP、内置工具等，从对应Agent上获取，Agent修改后需要实时感知最新的；
-- 3、【安全】权限管控：升级三档权限模式「仅可查看（全局读）、工作区内修改（全局读 + 项目&系统临时目录写）、完全权限（全局读写）」；同时，兜底保留统一的敏感操作拦截机制；
+- 3、【安全】权限管控：升级三档资源权限「仅可查看（全局读）、工作区内修改（全局读 + 项目&系统临时目录写）、完全权限（全局读写）」；同时，兜底保留统一的敏感操作拦截机制；
   （read-only、workspace-write、full-access）
 - 4、【推理】模型及推理等级：供应商模型精细化管理，支持模型分类（通用模型、对话模型、潜入模型、文生图模型）；并针对对话模型，支持推理登陆（Default、Low、High、Max）；
 - 5、【新增】输入框支持关联文件：新增“+“按钮功能，支持选择文件并关联到当前会话，便于Agent调用文件内容；
@@ -2060,12 +2070,57 @@ docker compose down
 - 5、【升级】云版会话交互升级：对齐Desk版本会话体验，支持工具调用时间线、思考折叠、工具调用状态与耗时展示等；
 - 6、【升级】项目前后端依赖版本升级，提升稳定性和安全性；
 
+
+### v1.9.0 Release Notes[2026-12-06]
+
+**【本地版（Desk 桌面端）】**
+
+- 1、【模型】会话模型重构：收敛为Session/Message/Event，提升会话模型扩展性；会话状态信息实时感知，持久化至会话Session；
+- 2、【优化】会话状态信息实时更新：会话统计、Token用量、上下文消耗等信息，用户轮次步骤操作时实时更新；
+- 3、【新增】会话文件操作/渲染：
+  - 会话文件上传：会话时支持上传文件，默认上传位置为 项目区/tmp 下；  
+  - 会话文件渲染：支持展示工作区文件，如excel、txt文件卡片，可点击下载；
+- 4、【重构】任务设置属性重构：
+  -资源权限/resourcePermission：仅可查看、工作区内修改、完全权限；
+  -运行模式/runMode：对话、Goal；
+  -人机协同/collaborationMode：询问用户、自主决策（越界写入/命令自动拒绝，风险问题默认拒绝）；
+- 5、【修复】定时任务：调度过期策略偶发失效问题修复，在电脑关机/软件停止等情况下，软件重启后主动进行任务触发过期检测，进行失败日志记录（忽略策略）或立即执行（立即执行策略）；
+- 6、【修复】定时任务：任务触发时若任务配置非法，如供应商不存在，仍然会主动记录失败运行日志；
+- 7、【强化】长期记忆：新增全局长期记忆开关控制记忆功能启用；新增长期记忆模块支持记忆内容管理，同时独立记忆数据存储；
+- 8、【交互】会话发送队列：针对进行中会话，新提交内容进度会进入发送队列，当前会话完成后自动发送触发下一轮会话，提升操作效率；
+- 9、【新增】笔记应用优化：笔记编辑器支持状态记录，支持前进/后退。
+- 10、【强化】笔记编辑器主题：丰富完善主题样式，提升笔记交互体验（参考MarkText）；
+- 11、【修复】会话耗时提示：初始提示“运行中，用时 0秒”改为“运行中，用时 1秒”，不要从0开始，避免误导用户；
+- 12、【修复】会话异常终止判定修复：现状为累积5次异常终止，修复为连续5次异常才判定为异常终止；
+- 13、【体验】UI体验优化：浮动提示框高度统一收紧；
+- 14、【体验】主题设置：极简灰配色优化，全部配色色值与名称一致性优化，提升用户体验；
+- 15、【升级】项目前后端依赖版本升级，提升稳定性和安全性；
+
+**【云版（Web 服务端）】**
+
+- 1、【重构】会话模型重构：收敛为Session/Message/Event，提升会话模型扩展性；会话状态信息实时感知，持久化至会话Session；
+- 2、【新增】会话文件操作：会话时支持文件上传，默认上传位置为 项目区/tmp 下；
+- 3、【新增】工作区文件管理：针对工作区文件提供检索预览，以及基础的维护管理能力；
+- 4、【新增】会话文件预览：支持工作区预览、渲染文件，包括图文视频预览，以及excel、txt文件下载等，提升操作体验；
+- 5、【新增】会话发送队列：针对进行中会话，新提交内容进度会进入发送队列，当前会话完成后自动发送触发下一轮会话，提升操作效率；
+- 6、【体验】体验提升：
+  - 修复：轮次步骤内容只在步骤内展示，不要错误展示在正文里；
+  - 修复：会话耗时提示改为“运行中，用时 1秒”，从1秒开始避免误导用户；刷新页面耗时展示错乱问题修复；
+  - 修复：输入消息和回复详细底部时间展示修复，当前输入消息会展示 0000。
+  - 修复：Agent会话端左侧菜单自适应，移动/PC端切换自动折叠展开，移动端菜单展示遮罩及点击关闭，交互参考管理端；
+- 7、【体验】会话区渲染优化：markdown渲染字体优化，修复表格内容展示字体不一问题，优化代码区域超长问题；
+- 8、【完善】预设Agent：完善预设Agent，与Desk对齐；
+- 9、【调整】Agent内置工具：调整为选填；
+- 10、【新增】会话导航轨：会话工作区支持会话导航轨，以刻度形式展示多轮会话，提升操作体验；
+- 11、【性能】首token耗时优化：优化Harness性能，禁用中间代理缓冲、保证首个事件立即下发，解决小概率下首token耗时长问题;
+- 12、【修复】Spring-AI 2.1默认60s超时覆盖问题修复；
+
 **MacOS 安装说明**：macOS 提示「文件损坏」并非实际损坏，而是安装软件未签名（没有开发者账号）。将安装软件拖入 /Applications 后，终端执行如下命令即可。
 ```
 sudo xattr -rd com.apple.quarantine /Applications/XXL-AI-Desk.app
 ```
 
-### v1.8.1 Release Notes[ING]
+### v1.9.1 Release Notes[ING]
 - 1、【ING】应用中心：
   - 应用中心：设计应用统一契约（app.manifest），建设应用契约收集与应用注册能力；搭建应用宿主托管能力，提供路由挂载、i18n注册等能力，支持内部及动态外部应用托管注册；
   - 内置应用：丰富内置应用集合，基于统一契约简化开发；
@@ -2073,6 +2128,16 @@ sudo xattr -rd com.apple.quarantine /Applications/XXL-AI-Desk.app
 - 2、【ING】长程任务：Goal模式 方案；
   - 任务规划（定义）：任务目标 + 验收标准 + 动态规划步骤；
   - 任务执行（实例）：任务实例 + 当前步骤 + 进展；失败巡检，避免中断；循环检测，避免死循环；
+- 3、【ING】云本功能对齐：定时任务、权限模式 等、访客身份强化；
+- 4、【新增】Bot功能（Personal Agent）：
+  - 定位：拥有独立身份与长期记忆、可自主发起并持续执行任务，且行动受权限边界约束的个人助理实体。
+  （区别：Agent 是“会什么”，Session 是“这一次”，Schedule 是“什么时候”，Bot/Personal Agent 是“谁在替你长期做事”。）
+  - 模型：新增 desk_bot/desk_bot_message/desk_bot_task；
+  - 能力：负责身份、指令、记忆、模型、项目配置、任务编排、活动摘要；不负责Loop、工具执行；
+- 5、【ING】聊天区正文下的思考/工具过程：重构，一条Event对应一条记录，双边组件渲染对齐；
+- 6、【ING】Harness模块重构：双边组件逻辑重构收敛。
+- 7、【ING】云版重构：会话区渲染 & Loop逻辑重构；
+- 8、【ING】容器加速：当前容器无Node环境，MCP加载慢，计划容器预装Node环境，提升MCP加载速度；
 
 
 ### TODO LIST
@@ -2158,6 +2223,7 @@ RAG知识库：                                             【+展示：资料�
 ```
 
 - 11、SKILL版本：SKILL支持版本管理，支持多版本内容管理和升级切换；
+- 12、Computer Use；
 
 ## 八、其他
 
