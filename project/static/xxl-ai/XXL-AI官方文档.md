@@ -1221,7 +1221,7 @@ public Response<PageModel<MessageDTO>> pageList(...) { ... }
 
 一轮对话的运行时装配由 `ChatStreamTool` 完成，顺序固定为「**系统指令 → 短期记忆 → 长期记忆 → 工具 → 知识**」，任一环节失败按降级策略跳过，不阻塞生成（见 5.4.6）：
 
-- **上下文装配**：`Agent.systemPrompt` 为基座，`MemoryTool.mergePrompt` 追加长期记忆（仅记忆开启时），`SessionMsg` 装载最近历史（`chat.history.limit`，默认 50 条），`RagTool.buildAdvisor` 注入知识检索上下文；
+- **上下文装配**：`Agent.systemPrompt` 为基座，`MemoryTool.mergePrompt` 追加长期记忆（仅记忆开启时），`SessionMsg` 装载最近历史（`chat.history.limit`，默认 50 条），`RagTool.buildRagAdvisor` 注入知识检索上下文；
 - **工具装配顺序**：`buildTools` 依次装配 MCP 工具 + Skill 工具 + 执行工具，统一以 `Object` 列表随请求传入，spring-ai 自动解析注册；
 - **传输衔接**：装配与生成在 worker 内完成，增量结果写 Redis Stream，由接入节点转发 SSE（见 5.5.1），工具与模型实例均按配置缓存、配置变更即重建。
 
