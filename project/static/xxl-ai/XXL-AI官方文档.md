@@ -1597,7 +1597,7 @@ SKILL 是「文件即插件」的流程知识包：一个目录 + 一份 `SKILL.
 | fileTerminal | `read` | 三档（路径闸门） |
 | fileTerminal | `write` / `edit` | 工作区 / 完全（路径闸门 + 越界审批） |
 | fileTerminal | `bash` | 工作区 / 完全（危险命令拦截 + 越界写入审批） |
-| browser | `browser`（导航 / 标签页 / 等待）/ `browser_read`（读取 / 快照 / 截图 / 诊断）/ `browser_interact`（点击 / 填写 / 键盘 / 悬停 / 拖拽 / 滚动 / 上传 / 对话框） | 读工具三档；交互工具工作区 / 完全 |
+| browser | `browser_open`（导航 / 标签页 / 等待）/ `browser_read`（读取 / 快照 / 截图 / 诊断）/ `browser_operate`（点击 / 填写 / 键盘 / 悬停 / 拖拽 / 滚动 / 上传 / 对话框） | 读工具三档；交互工具工作区 / 完全 |
 | skill | `read_skill` | 三档（技能目录限定） |
 | interaction | `ask_user` | 三档 |
 
@@ -2215,6 +2215,9 @@ Linux 分别遵循 `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME`；目�
 - 7、【稳定】长程任务工具保障：Tool工具调用限额调整，针对Spring AI工具调用限额参数调大，解决“Tool call limit (40) ”限制，避免长程任务中断；
 - 8、【稳定】长程任务超时检测优化：新增生成活动心跳（过程事件节流续期、终态清除），超时收尾与未确认任务认领均跳过有心跳的在途任务，解决长程任务 30min 误判超时与 31min 被重复认领问题；
 - 9、【稳定】SSE流程中断恢复：前端 SSE 自动续传且不再误杀后端生成，后端移除固定转发截止并按 DB 状态补发终态；未指定有效会话时保持新建会话首页；
+- 10、【修复】MCP配置兼容性修复：MCP URL query 参数丢失问题修复，ISSUE-11；
+- 11、【优化】MilvusVectorStore 构建优化：显示探测并指定嵌入模型维度，兜底指定默认维度，提升 MilvusVectorStore 构建健壮性；
+- 12、【修复】AI应用平台退登优化：解决服务端登出异常阻断前端退出问题；
 
 **MacOS 安装说明**：macOS 提示「文件损坏」并非实际损坏，而是安装软件未签名（没有开发者账号）。将安装软件拖入 /Applications 后，终端执行如下命令即可。
 ```
